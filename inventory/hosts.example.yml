@@ -1,0 +1,37 @@
+---
+all:
+  children:
+    gcp_controller:
+      hosts:
+        localhost:
+          ansible_connection: local
+
+    jenkins:
+      hosts:
+        jenkins-vm:
+          ansible_host: 203.0.113.10
+          ansible_user: user
+
+    sonarqube:
+      hosts:
+        sonarqube-vm:
+          ansible_host: 203.0.113.11
+          ansible_user: user
+
+    nexus:
+      hosts:
+        nexus-vm:
+          ansible_host: 203.0.113.12
+          ansible_user: user
+
+    app_hosts:
+      hosts:
+        jenkins-vm:
+          ansible_host: 203.0.113.10
+          ansible_user: user
+        sonarqube-vm:
+          ansible_host: 203.0.113.11
+          ansible_user: user
+        nexus-vm:
+          ansible_host: 203.0.113.12
+          ansible_user: user

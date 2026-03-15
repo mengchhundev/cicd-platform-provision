@@ -1,0 +1,6 @@
+# Please copy and rename this file to vault.yml and then encrypt it
+# encrypt command : ansible-vault encrypt /path/vault.yml
+vault_service_account_file: "{{ lookup('env', 'HOME') }}/.gcp/gcp-sa.json"
+vault_admin_public_key: "{{ lookup('env', 'HOME') }}/.ssh/id_rsa.pub"
+vault_cloudflare_api_token: "replace-with-cloudflare-api-token"
+vault_sonarqube_admin_password: "replace-with-strong-sonarqube-password"

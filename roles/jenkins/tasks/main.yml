@@ -1,0 +1,80 @@
+---
+- name: Install Jenkins host extras (ansible)
+  ansible.builtin.apt:
+    update_cache: true
+    name:
+      - ansible
+    state: present
+
+- name: Download glab install script
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/profclems/glab/trunk/scripts/install.sh
+    dest: /tmp/glab-install.sh
+    mode: '0755'
+
+- name: Run glab install script
+  ansible.builtin.command: /tmp/glab-install.sh
+  args:
+    creates: /usr/bin/glab
+
+- name: Ensure Jenkins persistent volume exists
+  community.docker.docker_volume:
+    name: jenkins_home
+
+- name: Run Jenkins container
+  community.docker.docker_container:
+    name: jenkins
+    image: "{{ jenkins_image }}"
+    pull: true
+    # user: "1000:1000"
+    restart_policy: unless-stopped
+    published_ports:
+      - "127.0.0.1:{{ jenkins_container_port }}:8080"
+      - "127.0.0.1:50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    env:
+      JENKINS_OPTS: "--httpPort=8080"
+    state: started
+
+#setup with root user
+# ---
+# Jenkins VM configuration: Docker-based Jenkins, Ansible, glab
+# - name: Install Ansible and helper packages on Jenkins host
+#   ansible.builtin.apt:
+#     name:
+#       - ansible
+#       - python3-pip
+#       - git
+#     state: present
+#     update_cache: true
+
+# - name: Install glab (GitLab CLI)
+#   ansible.builtin.shell: |
+#     curl -s https://raw.githubusercontent.com/profclems/glab/trunk/scripts/install.sh | sudo bash
+#   args:
+#     executable: /bin/bash
+#   changed_when: true
+
+# - name: Ensure Jenkins home directory exists
+#   ansible.builtin.file:
+#     path: /var/jenkins_home
+#     state: directory
+#     owner: root
+#     group: root
+#     mode: "0755"
+
+# - name: Run Jenkins in Docker
+#   community.docker.docker_container:
+#     name: jenkins
+#     image: "{{ jenkins_image }}"
+#     state: started
+#     restart_policy: always
+#     user: root
+#     ports:
+#       - "{{ jenkins_container_port }}:8080"
+#     volumes:
+#       - /var/jenkins_home:/var/jenkins_home
+#       - /var/run/docker.sock:/var/run/docker.sock
+#     env:
+#       JENKINS_OPTS: "--httpPort=8080"

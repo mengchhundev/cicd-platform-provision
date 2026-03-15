@@ -1,0 +1,39 @@
+---
+all:
+  children:
+    gcp_controller:
+      hosts:
+        localhost:
+          ansible_connection: local
+
+    jenkins:
+      hosts:
+{% for instance in gcp_instances if instance.service == 'jenkins' %}
+        {{ instance.name }}:
+          ansible_host: {{ instance_ip_map[instance.name] }}
+          ansible_user: {{ ssh_user }}
+{% endfor %}
+
+    sonarqube:
+      hosts:
+{% for instance in gcp_instances if instance.service == 'sonarqube' %}
+        {{ instance.name }}:
+          ansible_host: {{ instance_ip_map[instance.name] }}
+          ansible_user: {{ ssh_user }}
+{% endfor %}
+
+    nexus:
+      hosts:
+{% for instance in gcp_instances if instance.service == 'nexus' %}
+        {{ instance.name }}:
+          ansible_host: {{ instance_ip_map[instance.name] }}
+          ansible_user: {{ ssh_user }}
+{% endfor %}
+
+    app_hosts:
+      hosts:
+{% for instance in gcp_instances %}
+        {{ instance.name }}:
+          ansible_host: {{ instance_ip_map[instance.name] }}
+          ansible_user: {{ ssh_user }}
+{% endfor %}

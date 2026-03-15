@@ -1,0 +1,27 @@
+---
+- name: Ensure Nexus volume exists
+  community.docker.docker_volume:
+    name: nexus_data
+
+- name: Run Nexus Repository 3 container
+  community.docker.docker_container:
+    name: nexus
+    image: "{{ nexus_image }}"
+    pull: true
+    # user: "200:200"
+    restart_policy: unless-stopped
+    published_ports:
+      - "127.0.0.1:{{ nexus_container_port }}:8081"
+      - "0.0.0.0:{{ nexus_docker_registry_port }}:5000"
+    volumes:
+      - nexus_data:/nexus-data
+    state: started
+
+- name: Show post-deploy repo bootstrap guidance
+  ansible.builtin.debug:
+    msg:
+      - "Create Nexus blob stores: docker-blob and helm-blob in UI or API."
+      - "Create Docker hosted repo bound to port {{ nexus_docker_registry_port }} using docker-blob."
+      - "Create Helm hosted repo using helm-blob."
+      - "Docker login example: docker login nexus.{{ my_domain }}:{{ nexus_docker_registry_port }}"
+      - "Helm usage example: helm repo add nexus-helm https://nexus.{{ my_domain }}/repository/<helm-hosted>/"

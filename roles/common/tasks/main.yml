@@ -1,0 +1,78 @@
+---
+- name: Ensure apt cache is updated
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install baseline packages
+  ansible.builtin.apt:
+    name:
+      - gnupg
+      - ufw
+      - zsh
+      - git
+      - fail2ban
+    state: present
+
+- name: Ensure admin user exists
+  ansible.builtin.user:
+    name: "{{ ssh_user }}"
+    shell: /usr/bin/zsh
+    groups: sudo
+    append: true
+    state: present
+
+- name: Set authorized key for admin user
+  ansible.posix.authorized_key:
+    user: "{{ ssh_user }}"
+    key: "{{ admin_public_key }}"
+    state: present
+
+- name: Harden SSH root login
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^PermitRootLogin'
+    line: "PermitRootLogin {{ 'no' if ssh_disable_root_login else 'prohibit-password' }}"
+    create: true
+  notify: Restart ssh
+
+- name: Install Oh My Zsh for admin user (idempotent)
+  become: true
+  become_user: "{{ ssh_user }}"
+  ansible.builtin.shell: |
+    set -o pipefail
+    if [ ! -d "$HOME/.oh-my-zsh" ]; then
+      RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+    fi
+  args:
+    executable: /bin/bash
+    creates: "/home/{{ ssh_user }}/.oh-my-zsh"
+
+- name: Harden SSH password authentication
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^PasswordAuthentication'
+    line: "PasswordAuthentication {{ 'no' if ssh_disable_password_auth else 'yes' }}"
+    create: true
+  notify: Restart ssh
+
+- name: Configure UFW default policies
+  community.general.ufw:
+    direction: incoming
+    policy: deny
+
+- name: Configure UFW outgoing policy
+  community.general.ufw:
+    direction: outgoing
+    policy: allow
+
+- name: Allow required UFW ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: "{{ ufw_allowed_ports }}"
+
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled

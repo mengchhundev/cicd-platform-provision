@@ -1,0 +1,117 @@
+---
+- name: Validate required DNS variables exist
+  ansible.builtin.assert:
+    that:
+      - gcp_instances is defined
+      - gcp_instances | length > 0
+      - (dns_cloudflare_zone | default('')) | length > 0
+      - (dns_cloudflare_api_token | default('')) | length > 0
+      - instance_ip_map is defined or (
+          (dns_project_id | default('')) | length > 0 and
+          (dns_gcp_zone | default('')) | length > 0 and
+          (dns_service_account_file | default('')) | length > 0
+        )
+    fail_msg: >-
+      Missing vars for dns-setup. Ensure gcp_instances plus Cloudflare credentials
+      are set, and provide either instance_ip_map from gcp_provision or the GCP
+      project/zone/service account values.
+  become: false
+
+- name: Look up public IPs from GCP when instance_ip_map is not already available
+  google.cloud.gcp_compute_instance_info:
+    project: "{{ dns_project_id }}"
+    zone: "{{ dns_gcp_zone }}"
+    filters:
+      - "name = {{ item.name }}"
+    auth_kind: serviceaccount
+    service_account_file: "{{ dns_service_account_file }}"
+  environment:
+    GOOGLE_APPLICATION_CREDENTIALS: "{{ dns_service_account_file }}"
+  register: dns_instance_info
+  loop: "{{ gcp_instances }}"
+  when: instance_ip_map is not defined
+  become: false
+
+- name: Build instance IP map from GCP lookup
+  ansible.builtin.set_fact:
+    instance_ip_map: >-
+      {{
+        instance_ip_map | default({}) | combine({
+          item.item.name: (
+            item.resources
+            | map(attribute='networkInterfaces')
+            | map('first')
+            | map(attribute='accessConfigs')
+            | map('first')
+            | map(attribute='natIP')
+            | first
+          )
+        })
+      }}
+  loop: "{{ dns_instance_info.results | default([]) }}"
+  when: instance_ip_map is not defined
+  become: false
+
+- name: Ensure every instance has a public IP for DNS
+  ansible.builtin.assert:
+    that:
+      - instance_ip_map[item.name] is defined
+      - instance_ip_map[item.name] | length > 0
+    fail_msg: "No public IP found for {{ item.name }}."
+  loop: "{{ gcp_instances }}"
+  become: false
+
+- name: Initialize desired DNS record list
+  ansible.builtin.set_fact:
+    dns_desired_records: []
+  become: false
+
+- name: Add service DNS records
+  ansible.builtin.set_fact:
+    dns_desired_records: "{{ dns_desired_records + [dns_record] }}"
+  vars:
+    dns_record:
+      name: "{{ item.domain }}"
+      record: "{{ item.domain | regex_replace('\\.' ~ dns_cloudflare_zone ~ '$', '') }}"
+      value: "{{ instance_ip_map[item.name] }}"
+  loop: "{{ gcp_instances }}"
+  when:
+    - item.domain is defined
+    - item.domain | length > 0
+  become: false
+
+- name: Add optional Portainer DNS records
+  ansible.builtin.set_fact:
+    dns_desired_records: "{{ dns_desired_records + [dns_record] }}"
+  vars:
+    dns_record:
+      name: "portainer-{{ item.service }}.{{ my_domain }}"
+      record: "portainer-{{ item.service }}"
+      value: "{{ instance_ip_map[item.name] }}"
+  loop: "{{ gcp_instances }}"
+  when:
+    - dns_manage_portainer_records | bool
+    - item.service is defined
+    - item.service | length > 0
+  become: false
+
+- name: Create or update Cloudflare A records
+  community.general.cloudflare_dns:
+    zone: "{{ dns_cloudflare_zone }}"
+    record: "{{ item.record }}"
+    type: A
+    value: "{{ item.value }}"
+    ttl: "{{ dns_record_ttl }}"
+    proxied: "{{ dns_record_proxied }}"
+    solo: true
+    state: present
+    api_token: "{{ dns_cloudflare_api_token }}"
+  loop: "{{ dns_desired_records }}"
+  register: dns_cloudflare_results
+  become: false
+
+- name: Show DNS changes
+  ansible.builtin.debug:
+    msg: "{{ item.item.name }} -> {{ item.item.value }} (changed={{ item.changed }})"
+  loop: "{{ dns_cloudflare_results.results }}"
+  become: false

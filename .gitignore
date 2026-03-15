@@ -1,0 +1,42 @@
+### Python virtual environments
+.venv/
+venv/
+env/
+
+### Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+### Ansible-related sensitive files
+# Vault files and secrets
+*vault*.yml
+*vault*.yaml
+group_vars/**/vault.yml
+host_vars/**/vault.yml
+
+### Environment and secrets files
+.env
+.env.*
+*.secret
+*.secrets
+secrets.yml
+
+### Editor and OS cruft
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+### Logs and temporary files
+*.log
+tmp/
+*.tmp
+
+### Secrets (do not push to git)
+secrets/
+group_vars/all/vault.yml
+collections/
+inventory/hosts.generated.yml

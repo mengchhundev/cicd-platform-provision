@@ -1,0 +1,120 @@
+---
+- name: Create firewall rule for SSH from admin CIDR only
+  google.cloud.gcp_compute_firewall:
+    name: "{{ fw_rule_ssh_name }}"
+    project: "{{ project_id }}"
+    network:
+      selfLink: "https://www.googleapis.com/compute/v1/projects/{{ project_id }}/global/networks/{{ network_name }}"
+    allowed:
+      - ip_protocol: tcp
+        ports: ["22"]
+    source_ranges: ["{{ admin_ip_cidr }}"]
+    target_tags: ["ssh-restricted"]
+    direction: INGRESS
+    priority: 1000
+    auth_kind: serviceaccount
+    service_account_file: "{{ service_account_file }}"
+    state: present
+
+- name: Create firewall rule for web access
+  google.cloud.gcp_compute_firewall:
+    name: "{{ fw_rule_web_name }}"
+    project: "{{ project_id }}"
+    network:
+      selfLink: "https://www.googleapis.com/compute/v1/projects/{{ project_id }}/global/networks/{{ network_name }}"
+    allowed:
+      - ip_protocol: tcp
+        ports: ["80", "443"]
+    source_ranges: ["0.0.0.0/0"]
+    target_tags: ["web"]
+    direction: INGRESS
+    priority: 1000
+    auth_kind: serviceaccount
+    service_account_file: "{{ service_account_file }}"
+    state: present
+
+- name: Reserve static external IP addresses
+  google.cloud.gcp_compute_address:
+    name: "{{ item.name }}-ip"
+    region: "{{ region }}"
+    project: "{{ project_id }}"
+    auth_kind: serviceaccount
+    service_account_file: "{{ service_account_file }}"
+    state: present
+  register: reserved_ips
+  loop: "{{ gcp_instances }}"
+
+- name: Build map of instance static IPs
+  ansible.builtin.set_fact:
+    instance_ip_map: "{{ instance_ip_map | default({}) | combine({ item.item.name: item.address }) }}"
+  loop: "{{ reserved_ips.results }}"
+
+- name: Create compute instances
+  google.cloud.gcp_compute_instance:
+    name: "{{ item.name }}"
+    machine_type: "{{ machine_type }}"
+    zone: "{{ zone }}"
+    project: "{{ project_id }}"
+    auth_kind: serviceaccount
+    service_account_file: "{{ service_account_file }}"
+    disks:
+      - auto_delete: true
+        boot: true
+        initialize_params:
+          source_image: "{{ source_image }}"
+          disk_size_gb: "{{ boot_disk_size_gb }}"
+          disk_type: "{{ boot_disk_type }}"
+    network_interfaces:
+      - network:
+          selfLink: "https://www.googleapis.com/compute/v1/projects/{{ project_id }}/global/networks/{{ network_name }}"
+        access_configs:
+          - name: External NAT
+            type: ONE_TO_ONE_NAT
+            nat_ip: "{{ {'address': instance_ip_map[item.name]} }}"
+    tags:
+      items: "{{ item.tags }}"
+    labels: "{{ common_labels | combine({'service': item.service}) }}"
+    metadata:
+      ssh-keys: "{{ ssh_user }}:{{ admin_public_key }}"
+    state: present
+  loop: "{{ gcp_instances }}"
+
+- name: Wait for SSH to be available on each instance
+  ansible.builtin.wait_for:
+    host: "{{ item }}"
+    port: 22
+    state: started
+    timeout: 120
+    delay: 5
+  loop: "{{ instance_ip_map | dict2items | map(attribute='value') | list }}"
+  run_once: true
+
+
+- name: Add created instances to inventory for follow-up configuration
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    groups: "{{ item.service }}"
+    ansible_host: "{{ instance_ip_map[item.name] }}"
+    ansible_user: "{{ ssh_user }}"
+  loop: "{{ gcp_instances }}"
+
+- name: Add all created instances into app_hosts group
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    groups: app_hosts
+    ansible_host: "{{ instance_ip_map[item.name] }}"
+    ansible_user: "{{ ssh_user }}"
+  loop: "{{ gcp_instances }}"
+
+- name: Render dynamic YAML inventory file
+  ansible.builtin.template:
+    src: dynamic_hosts.yml.j2
+    dest: "{{ playbook_dir }}/../inventory/hosts.yml"
+    mode: "0644"
+
+- name: Display DNS A record guidance
+  ansible.builtin.debug:
+    msg:
+      - "Create DNS A record: {{ item.domain }} -> {{ instance_ip_map[item.name] }}"
+      - "Optional Portainer record: portainer-{{ item.service }}.{{ my_domain }} -> {{ instance_ip_map[item.name] }}"
+  loop: "{{ gcp_instances }}"

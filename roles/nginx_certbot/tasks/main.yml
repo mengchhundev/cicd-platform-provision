@@ -1,0 +1,88 @@
+---
+- name: Install nginx + certbot
+  ansible.builtin.apt:
+    update_cache: true
+    name:
+      - nginx
+      - certbot
+      - python3-certbot-nginx
+    state: present
+
+- name: Resolve service domain for current host
+  ansible.builtin.set_fact:
+    host_domain: "{{ (gcp_instances | selectattr('name','equalto',inventory_hostname) | map(attribute='domain') | list | first) }}"
+    host_service: "{{ (gcp_instances | selectattr('name','equalto',inventory_hostname) | map(attribute='service') | list | first) }}"
+
+- name: Check if TLS cert exists for service domain
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ host_domain }}/fullchain.pem"
+  register: cert_stat
+
+- name: Configure base reverse proxy vhost (HTTP before cert issuance)
+  ansible.builtin.template:
+    src: service-http.conf.j2
+    dest: "/etc/nginx/sites-available/{{ host_service }}.conf"
+    mode: '0644'
+  when: not cert_stat.stat.exists
+  notify: Reload nginx
+
+- name: Enable nginx vhost
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ host_service }}.conf"
+    dest: "/etc/nginx/sites-enabled/{{ host_service }}.conf"
+    state: link
+  notify: Reload nginx
+
+- name: Disable default nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: Ensure nginx is running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Request/renew certificate for service domain
+  ansible.builtin.command: >-
+    certbot --nginx --non-interactive --agree-tos --redirect
+    -m {{ letsencrypt_email }}
+    -d {{ host_domain }}
+  args:
+    creates: "/etc/letsencrypt/live/{{ host_domain }}/fullchain.pem"
+  notify: Reload nginx
+
+- name: Re-check if TLS cert exists (after certbot)
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ host_domain }}/fullchain.pem"
+  register: cert_stat_after
+
+- name: Configure HTTPS vhost (redirect + SSL)
+  ansible.builtin.template:
+    src: service-https.conf.j2
+    dest: "/etc/nginx/sites-available/{{ host_service }}.conf"
+    mode: '0644'
+  when: cert_stat_after.stat.exists
+  notify: Reload nginx
+
+- name: Optionally request certificate for Portainer subdomain
+  when: portainer_subdomains_enabled | bool
+  ansible.builtin.command: >-
+    certbot --nginx --non-interactive --agree-tos --redirect
+    -m {{ letsencrypt_email }}
+    -d portainer-{{ host_service }}.{{ my_domain }}
+  args:
+    creates: "/etc/letsencrypt/live/portainer-{{ host_service }}.{{ my_domain }}/fullchain.pem"
+  notify: Reload nginx
+
+- name: Ensure certbot timer is enabled
+  ansible.builtin.service:
+    name: certbot.timer
+    state: started
+    enabled: true
+
+- name: Test certbot renewal in dry-run
+  ansible.builtin.command: certbot renew --dry-run
+  changed_when: false

@@ -1,0 +1,61 @@
+---
+- name: Provision GCP infrastructure and configure hosts
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+  roles:
+    - role: gcp_provision
+
+- name: Configure DNS A records
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+  roles:
+    - role: dns-setup
+
+- name: Common baseline for all VMs
+  hosts: app_hosts
+  gather_facts: true
+  become: true
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+  roles:
+    - role: common
+    - role: docker
+    - role: nginx_certbot
+    - role: portainer
+
+- name: Configure Jenkins
+  hosts: jenkins
+  gather_facts: true
+  become: true
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+  roles:
+    - role: jenkins
+
+- name: Configure SonarQube
+  hosts: sonarqube
+  gather_facts: true
+  become: true
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+  roles:
+    - role: sonarqube
+
+- name: Configure Nexus
+  hosts: nexus
+  gather_facts: true
+  become: true
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+  roles:
+    - role: nexus

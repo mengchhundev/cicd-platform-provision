@@ -1,0 +1,78 @@
+---
+# GCP project settings
+project_id: "your_project_id"
+region: "asia-southeast1"
+zone: "asia-southeast1-a"
+
+# GCP authentication
+service_account_file: "{{ vault_service_account_file | default(omit) }}"
+
+# Network settings
+network_name: "default"
+create_custom_network: false
+
+# Access settings
+ssh_user: "user"
+admin_public_key: "{{ lookup('file', vault_admin_public_key) }}"
+# Replace with your actual IP address in CIDR notation for SSH access restriction.
+admin_ip_cidr: "34.126.70.232/32"
+ssh_disable_password_auth: true
+ssh_disable_root_login: true
+ufw_allowed_ports:
+  - "22"
+  - "80"
+  - "443"
+
+# VM defaults
+machine_type: "e2-medium"
+boot_disk_size_gb: 50
+boot_disk_type: "pd-balanced"
+source_image: "projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"
+
+# Container images
+jenkins_image: "jenkins/jenkins:lts"
+sonarqube_image: "sonarqube:community"
+postgres_image: "postgres:15"
+nexus_image: "sonatype/nexus3:latest"
+portainer_image: "portainer/portainer-ce:latest"
+
+# Service ports
+jenkins_container_port: 8080
+sonarqube_container_port: 9000
+nexus_container_port: 8081
+portainer_container_port: 9443
+nexus_docker_registry_port: 5000
+
+# Application settings
+sonarqube_db_password: "{{ vault_sonarqube_db_password }}"
+
+# Domain and TLS settings
+my_domain: "your_domain"
+letsencrypt_email: "example@gmail.com"
+portainer_subdomains_enabled: false
+
+# Firewall rule names
+fw_rule_ssh_name: "devops-allow-ssh-admin"
+fw_rule_web_name: "devops-allow-web"
+
+# VM definitions used by provision and dynamic host creation
+gcp_instances:
+  - name: jenkins-vm
+    tags: ["jenkins", "web", "ssh-restricted"]
+    service: "jenkins"
+    domain: "jenkins.{{ my_domain }}"
+  - name: sonarqube-vm
+    tags: ["sonarqube", "web", "ssh-restricted"]
+    service: "sonarqube"
+    domain: "sonarqube.{{ my_domain }}"
+  - name: nexus-vm
+    tags: ["nexus", "web", "ssh-restricted"]
+    service: "nexus"
+    domain: "nexus.{{ my_domain }}"
+
+# Resource labels
+cost_center: "devops-platform"
+common_labels:
+  managed_by: "ansible"
+  environment: "prod"
+  cost_center: "{{ cost_center }}"

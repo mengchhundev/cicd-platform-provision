@@ -1,0 +1,56 @@
+---
+- name: Destroy GCP resources created by this project
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - "../group_vars/all/main.yml"
+    - "../group_vars/all/vault.yml"
+
+  pre_tasks:
+    - name: Require explicit destroy confirmation
+      ansible.builtin.assert:
+        that:
+          - confirm_destroy | default(false) | bool
+        fail_msg: "Set -e confirm_destroy=true to proceed with destructive actions."
+
+  tasks:
+    - name: Delete VM instances
+      google.cloud.gcp_compute_instance:
+        name: "{{ item.name }}"
+        zone: "{{ zone }}"
+        project: "{{ project_id }}"
+        auth_kind: serviceaccount
+        service_account_file: "{{ service_account_file }}"
+        state: absent
+      loop: "{{ gcp_instances }}"
+
+    - name: Delete reserved static IPs
+      google.cloud.gcp_compute_address:
+        name: "{{ item.name }}-ip"
+        region: "{{ region }}"
+        project: "{{ project_id }}"
+        auth_kind: serviceaccount
+        service_account_file: "{{ service_account_file }}"
+        state: absent
+      loop: "{{ gcp_instances }}"
+
+    - name: Delete firewall rules
+      google.cloud.gcp_compute_firewall:
+        name: "{{ item }}"
+        project: "{{ project_id }}"
+        auth_kind: serviceaccount
+        service_account_file: "{{ service_account_file }}"
+        state: absent
+      loop:
+        - "{{ fw_rule_ssh_name }}"
+        - "{{ fw_rule_web_name }}"
+
+    - name: Delete optional custom network
+      when: create_custom_network | default(false) | bool
+      google.cloud.gcp_compute_network:
+        name: "{{ network_name }}"
+        project: "{{ project_id }}"
+        auth_kind: serviceaccount
+        service_account_file: "{{ service_account_file }}"
+        auto_create_subnetworks: false
+        state: absent

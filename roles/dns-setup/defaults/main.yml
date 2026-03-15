@@ -1,0 +1,14 @@
+---
+# Reuse the project's existing GCP variables by default.
+dns_project_id: "{{ project_id | default(vault_google_project_id | default('')) }}"
+dns_gcp_zone: "{{ zone | default('') }}"
+dns_service_account_file: "{{ service_account_file | default(vault_service_account_file | default('')) }}"
+
+# Cloudflare credentials.
+dns_cloudflare_zone: "{{ my_domain | default('') }}"
+dns_cloudflare_api_token: "{{ vault_cloudflare_api_token | default('') }}"
+
+# DNS record behaviour.
+dns_record_ttl: 1
+dns_record_proxied: false
+dns_manage_portainer_records: "{{ portainer_subdomains_enabled | default(false) | bool }}"
