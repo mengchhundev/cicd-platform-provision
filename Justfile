@@ -2,9 +2,10 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 vault_password_args := env_var_or_default("ANSIBLE_VAULT_PASSWORD_ARGS", "--vault-password-file secrets/.vault_pass.txt")
 
-# Install required Ansible collections before running any playbooks.
+# Install required Ansible collections and Python dependencies before running any playbooks.
 requirements-install:
 	ansible-galaxy collection install -r requirements.yml
+	sudo apt-get install -y python3-google-auth
 
 # Create and encrypt the secrets vault used by the playbooks.
 vault-create:

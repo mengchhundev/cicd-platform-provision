@@ -23,7 +23,7 @@
     restart_policy: unless-stopped
     env:
       POSTGRES_USER: sonar
-      POSTGRES_PASSWORD: "{{ sonarqube_db_password | default('sonarStrongPassw0rd!') }}"
+      POSTGRES_PASSWORD: "{{ vault_sonarqube_db_password | default('sonarStrongPassw0rd!') }}"
       POSTGRES_DB: sonarqube
     volumes:
       - sonar_db_data:/var/lib/postgresql/data
@@ -41,7 +41,7 @@
     env:
       SONAR_JDBC_URL: jdbc:postgresql://sonarqube-postgres:5432/sonarqube
       SONAR_JDBC_USERNAME: sonar
-      SONAR_JDBC_PASSWORD: "{{ sonarqube_db_password | default('sonarStrongPassw0rd!') }}"
+      SONAR_JDBC_PASSWORD: "{{ vault_sonarqube_db_password | default('sonarStrongPassw0rd!') }}"
     links:
       - sonarqube-postgres
     volumes:
